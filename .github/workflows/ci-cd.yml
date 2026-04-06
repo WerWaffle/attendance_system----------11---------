@@ -1,0 +1,52 @@
+name: CI/CD
+
+on:
+  push:
+    branches: ["main", "master"]
+  pull_request:
+    branches: ["main", "master"]
+
+jobs:
+  ci-tests:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      CALENDAR_API_BASE: ${{ vars.CALENDAR_API_BASE }}
+      SQLALCHEMY_ECHO: "false"
+      SYNC_ON_STARTUP: "false"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run functional tests
+        run: pytest -v
+
+  cd-artifact:
+    runs-on: ubuntu-latest
+    needs: ci-tests
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build delivery artifact
+        run: |
+          tar -czf attendance-system-${{ github.sha }}.tar.gz \
+            main.py database_models.py dependencies.py device_sync.py dahua_api.py \
+            routers config.py requirements.txt
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: attendance-system-${{ github.sha }}
+          path: attendance-system-${{ github.sha }}.tar.gz
